@@ -1,0 +1,23 @@
+[server]
+headless = true
+port = 3000
+address = "0.0.0.0"
+maxUploadSize = 25
+runOnSave = false
+
+[browser]
+gatherUsageStats = false
+
+[runner]
+magicEnabled = false
+
+[client]
+toolbarMode = "minimal"
+showSidebarNavigation = false
+
+[theme]
+base = "light"
+primaryColor = "#C62828"
+backgroundColor = "#FFFFFF"
+secondaryBackgroundColor = "#F5F5F5"
+textColor = "#1B1B1B"

@@ -1,0 +1,96 @@
+# Pehli Awaaz — start everything with one command:
+#
+#     docker compose up --build
+#
+# Then open http://localhost:3000.
+#   Android Emulator on the same PC: http://10.0.2.2:3000, or run scripts/windows/start-demo.ps1
+#   (sets up "adb reverse" so the emulator can use http://localhost:3000).
+#   Phone on the same Wi-Fi: http://<your-PC-IP>:3000
+# No .env file and no secret keys are needed. Every variable below has a default;
+# copy .env.example to .env only if you want to change something.
+
+name: pehli-awaaz
+
+services:
+  # Mobile-responsive web app (Streamlit) — the constable's screen
+  app:
+    build:
+      context: ./frontend
+    environment:
+      BACKEND_URL: http://backend:8000
+      APP_TIMEZONE: ${APP_TIMEZONE:-Asia/Kolkata}
+      DEFAULT_LAT: ${DEFAULT_LAT:-26.2183}
+      DEFAULT_LON: ${DEFAULT_LON:-78.1828}
+      DEMO_OFFICER_NAME: ${DEMO_OFFICER_NAME:-HC Brijesh Kumar}
+      DEMO_OFFICER_ID: ${DEMO_OFFICER_ID:-GWL-T-1142}
+      DEMO_POLICE_STATION: ${DEMO_POLICE_STATION:-Madhav Nagar Traffic PS}
+    ports:
+      - "${APP_PORT:-3000}:3000"
+    depends_on:
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:3000/_stcore/health', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 15s
+    restart: unless-stopped
+
+  # Python backend service (FastAPI): parsing, evidence log, drafts, integration calls
+  backend:
+    build:
+      context: ./backend
+    command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+    environment:
+      DATA_DIR: /data
+      IRAD_BASE_URL: http://mock-irad:8001
+      STATE_CODE: ${STATE_CODE:-MP}
+      APP_TIMEZONE: ${APP_TIMEZONE:-Asia/Kolkata}
+      FAR_DEADLINE_HOURS: ${FAR_DEADLINE_HOURS:-48}
+      # Voice input is Wispr Flow on the phone: no speech-to-text keys needed here.
+      # Optional translation of witness statements (off unless set; see .env.example)
+      TRANSLATE_PROVIDER: ${TRANSLATE_PROVIDER:-none}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_BASE_URL: ${OPENAI_BASE_URL:-https://api.openai.com/v1}
+      OPENAI_TRANSLATE_MODEL: ${OPENAI_TRANSLATE_MODEL:-gpt-4o-mini}
+    volumes:
+      - backend_data:/data
+    ports:
+      - "${BACKEND_PORT:-8000}:8000"   # API docs at http://localhost:8000/docs
+    depends_on:
+      mock-irad:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 10s
+    restart: unless-stopped
+
+  # DUMMY iRAD / eDAR / Vahan / 108 API (not a government system)
+  mock-irad:
+    build:
+      context: ./backend
+    command: ["uvicorn", "app.mock_irad:app", "--host", "0.0.0.0", "--port", "8001"]
+    environment:
+      DATA_DIR: /data
+      STATE_CODE: ${STATE_CODE:-MP}
+      APP_TIMEZONE: ${APP_TIMEZONE:-Asia/Kolkata}
+      FAR_DEADLINE_HOURS: ${FAR_DEADLINE_HOURS:-48}
+    volumes:
+      - mock_irad_data:/data
+    ports:
+      - "${MOCK_IRAD_PORT:-8001}:8001"   # dummy API docs at http://localhost:8001/docs
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8001/health', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 10s
+    restart: unless-stopped
+
+volumes:
+  backend_data:
+  mock_irad_data:
